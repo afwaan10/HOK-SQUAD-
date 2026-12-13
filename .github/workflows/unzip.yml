@@ -1,0 +1,57 @@
+name: Bongkar ZIP dan build APK
+on:
+  push:
+    paths: ['**.zip']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bongkar ZIP menjadi isi repo
+        run: |
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then echo "Tidak ada ZIP, lanjut build"; exit 0; fi
+          for z in "${zips[@]}"; do unzip -o "$z" -x '.github/*'; rm "$z"; done
+          chmod +x gradlew
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Bongkar ZIP" || exit 0
+          git push
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HOKSquad-apk
+          path: app/build/outputs/apk/debug/*.apk
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/src/main/assets/www
+
+  pwa:
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
